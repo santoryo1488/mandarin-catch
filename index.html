@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#193a61"><meta name="description" content="Зимняя мандариновая охота — уютная игра для телефона и компьютера.">
+<title>Мандариновая охота</title><link rel="stylesheet" href="style.css">
+</head><body>
+<main class="game-shell">
+  <header class="top">
+    <div class="brand"><div class="fruit-logo" aria-hidden="true">🍊</div><div><h1>Мандариновая охота</h1><p>Зимний сад</p></div></div>
+    <div class="top-actions"><button type="button" class="icon-btn" id="sound" aria-label="Выключить звуковые эффекты" aria-pressed="true"><span id="sound-icon" aria-hidden="true">♪</span><span class="desktop">Эффекты</span></button><button type="button" class="icon-btn" id="pause" aria-label="Пауза" disabled><span id="pause-icon" aria-hidden="true">Ⅱ</span><span class="desktop" id="pause-label">Пауза</span></button></div>
+  </header>
+  <section class="frame" aria-label="Игровое поле">
+    <div class="stats">
+      <div class="stat"><span>Собрано</span><strong id="score">0</strong></div>
+      <div class="stat"><span>Рекорд</span><strong id="best">0</strong></div>
+      <div class="stat hearts"><span>Жизни</span><div id="lives" aria-label="3 жизни">♥ ♥ ♥</div></div>
+    </div>
+    <div class="field" id="field">
+      <canvas id="game" width="1000" height="610" aria-label="Снежный сад и зверёк с корзинкой. Ловите мандарины."></canvas>
+      <div class="overlay" id="overlay">
+        <div class="panel"><div class="panel-fruit" aria-hidden="true">🍊</div><h2 id="overlay-title">Поймай мандаринки!</h2><p id="overlay-copy">Помоги зверьку собрать побольше мандаринов в корзинку.</p><button id="start" type="button" class="start-btn">Начать игру</button></div>
+      </div>
+      <div class="game-message" id="feedback" aria-live="polite"></div>
+      <div class="speed" id="speed">Уровень 1</div>
+    </div>
+  </section>
+  <div class="controls">
+    <button class="move" id="move-left" type="button" aria-label="Двигаться влево"><span aria-hidden="true">‹</span><span>Влево</span></button>
+    <div class="control-copy"><strong>Управление</strong><span>Стрелки или касание поля</span><button class="restart" id="reset" type="button">Заново</button></div>
+    <button class="move" id="move-right" type="button" aria-label="Двигаться вправо"><span>Вправо</span><span aria-hidden="true">›</span></button>
+  </div>
+  <section class="soundtrack" aria-label="Музыка">
+    <div class="track-info"><div class="music-icon" aria-hidden="true">♫</div><div class="track-text"><span class="track-caption">Саундтрек · SANTORYO</span><strong id="track-title" aria-live="polite">THINK TWICE</strong></div></div>
+    <div class="music-actions"><button class="music-btn" type="button" id="music-toggle" aria-pressed="true">Музыка: вкл.</button><button class="music-btn next-track" type="button" id="music-next" aria-label="Следующий трек" title="Следующий трек">⏭</button></div>
+    <audio id="background-music" preload="metadata" playsinline></audio>
+  </section>
+</main><script src="music.js"></script><script src="game.js?v=3"></script></body></html>
