@@ -19,7 +19,7 @@ function resetFlake(f,initial=false){
  f.phase=Math.random()*Math.PI*2;
  return f;
 }
-for(let i=0;i<64;i++)snow.push(resetFlake({front:i>=39},true));
+for(let i=0;i<84;i++)snow.push(resetFlake({front:i>=53},true));
 // These short, hand-positioned surfaces match the hat, coat shoulders and wicker rim.
 const snowSurfaces=[
  {a:-.072,b:.065,y:.041,slope:-.22,kind:"hat"},
@@ -210,8 +210,13 @@ if(sprite.complete&&sprite.naturalWidth){
 // The basket mouth is part of the sprite. Its curved front rim occludes fruit
 // rather than cutting it with a horizontal rectangle across the whole field.
 const mouth=characterPoint(0,.633,l),rim=characterPoint(0,.674,l);
-const slot=(i,n)=>({x:mouth.x+(i-(n-1)/2)*h*.060,y:mouth.y-(n===3&&i===1?h*.024:h*.008)});
-const count=Math.min(3,score),working=caught.filter(c=>c.number<=3);
+// Three in the back row and one in front, centered over the little gap.
+const slot=(i,n)=>{
+ if(i===3)return{x:mouth.x,y:mouth.y+h*.024,r:h*.038,rot:.12};
+ const row=Math.min(n,3);
+ return{x:mouth.x+(i-(row-1)/2)*h*.060,y:mouth.y-(row===3&&i===1?h*.024:h*.008),r:h*.042,rot:(i-1)*.28};
+};
+const count=Math.min(4,score),working=caught.filter(c=>c.number<=4);
 const visibleCount=Math.max(0,count-working.length);
 function clipBasket(){
  const left=mouth.x-h*.108,right=mouth.x+h*.112;
@@ -225,15 +230,15 @@ if(visibleCount>0){
  const blend=working.length?clamp(working[0].t/.32,0,1):1;
  for(let i=0;i<visibleCount;i++){
   const a=slot(i,visibleCount),b=slot(i,count);
-  fruit(lerp(a.x,b.x,blend),lerp(a.y,b.y,blend),h*.042,(i-1)*.28);
+  fruit(lerp(a.x,b.x,blend),lerp(a.y,b.y,blend),b.r,b.rot);
  }
  ctx.restore();
 }
 for(const c of caught){
  const p=clamp(c.t/.32,0,1),sink=1-(1-p)**2;
- const dest=c.number<=3?slot(Math.min(c.number-1,count-1),count):{x:mouth.x,y:rim.y+h*.009};
+ const dest=c.number<=4?slot(Math.min(c.number-1,count-1),count):{x:mouth.x,y:rim.y+h*.009,r:h*.032,rot:0};
  const cx=lerp(x+c.dx*W,dest.x,sink),cy=lerp(basketY*H,dest.y,sink);
- const r=lerp(Math.max(15,H*.034),h*(c.number<=3?.042:.032),sink);
+ const r=lerp(Math.max(15,H*.034),dest.r,sink);
  ctx.save();
  // Begin at the actual collision coordinate; fade the surplus as it reaches the pile.
  // The lower half is masked by the front wicker rim, not by distant invisible walls.
@@ -241,8 +246,8 @@ for(const c of caught){
  ctx.lineTo(mouth.x+h*.112,mouth.y+h*.012);
  ctx.quadraticCurveTo(mouth.x+h*.045,rim.y+h*.026,mouth.x-h*.108,mouth.y+h*.008);
  ctx.lineTo(0,mouth.y+h*.008);ctx.closePath();ctx.clip();
- ctx.globalAlpha=c.number<=3?1:1-p*p;
- fruit(cx,cy,r,lerp(c.rot,0,sink));ctx.restore();
+ ctx.globalAlpha=c.number<=4?1:1-p*p;
+ fruit(cx,cy,r,lerp(c.rot,dest.rot,sink));ctx.restore();
 }
 drawSettled(l);drawFlakes(true);drawShed();
 // The same path function is used for the animation and the landing hit test.
