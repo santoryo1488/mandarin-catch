@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id),canvas=$("game"),ctx=canvas.getContext("2d");
 const bg=new Image(),bgMobile=new Image(),sprite=new Image();bg.src="assets/orchard.webp";bgMobile.src="assets/orchard-mobile.webp";sprite.src="assets/character.webp";
-let W=1000,H=610,score=0,lives=3,best=0,state="ready",sound=true,player=.5,target=.5,velocity=0,fruits=[],missed=[],particles=[],ripples=[],elapsed=0,nextFruit=.7,lastTime=0,flash=0,feedbackT=0,activePointer=null,catchPulse=0;
+let W=1000,H=610,score=0,lives=3,best=0,state="ready",sound=true,player=.5,target=.5,velocity=0,fruits=[],missed=[],caught=[],particles=[],ripples=[],elapsed=0,nextFruit=.7,lastTime=0,flash=0,feedbackT=0,activePointer=null,catchPulse=0,streak=0,relief=0,lastLanding=null;
 try{best=Math.max(0,Number(localStorage.getItem("mandarin-catch-best"))||0);sound=localStorage.getItem("mandarin-catch-sound")!=="0"}catch{}
 const inputs=new Set(),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const narrow=window.matchMedia("(max-width: 600px)");
@@ -15,12 +15,12 @@ let audioCtx;
 function tone(type){if(!sound)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx??=new AC();audioCtx.resume().catch(()=>{});const o=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime;o.type="sine";o.frequency.setValueAtTime(type==="miss"?230:620,t);o.frequency.exponentialRampToValueAtTime(type==="miss"?125:920,t+.13);g.gain.setValueAtTime(.055,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+.19)}catch{}}
 function updateSound(){$("sound").setAttribute("aria-pressed",String(sound));$("sound").setAttribute("aria-label",sound?"Выключить звуковые эффекты":"Включить звуковые эффекты");$("sound-icon").textContent=sound?"♪":"×"}
 function newBest(){if(score>best){best=score;try{localStorage.setItem("mandarin-catch-best",String(best))}catch{}}}
-function hud(){$("score").textContent=String(score);$("best").textContent=String(best);$("lives").innerHTML=Array.from({length:3},(_,i)=>'<span class="'+(i>=lives?"heart-lost":"")+'">♥</span>').join(" ");$("lives").setAttribute("aria-label",lives+" жизни");$("speed").textContent="Уровень "+(1+Math.floor(score/8));$("pause").disabled=state!=="playing"&&state!=="paused";$("pause-label").textContent=state==="paused"?"Продолжить":"Пауза";$("pause-icon").textContent=state==="paused"?"▶":"Ⅱ";$("pause").setAttribute("aria-label",state==="paused"?"Продолжить":"Пауза")}
+function hud(){$("score").textContent=String(score);$("best").textContent=String(best);$("lives").innerHTML=Array.from({length:3},(_,i)=>'<span class="'+(i>=lives?"heart-lost":"")+'">♥</span>').join(" ");$("lives").setAttribute("aria-label",lives+" жизни");updateLevel();$("pause").disabled=state!=="playing"&&state!=="paused";$("pause-label").textContent=state==="paused"?"Продолжить":"Пауза";$("pause-icon").textContent=state==="paused"?"▶":"Ⅱ";$("pause").setAttribute("aria-label",state==="paused"?"Продолжить":"Пауза")}
 function show(title,copy,button){$("overlay-title").textContent=title;$("overlay-copy").textContent=copy;$("start").textContent=button;$("overlay").hidden=false}
 function clearInput(){inputs.clear();activePointer=null;$("move-left").classList.remove("active");$("move-right").classList.remove("active");target=player}
-function start(){score=0;lives=3;state="playing";player=target=.5;velocity=0;fruits=[];missed=[];particles=[];ripples=[];catchPulse=0;nextFruit=.65;elapsed=0;flash=feedbackT=0;clearInput();$("feedback").textContent="";$("overlay").hidden=true;hud();tone("catch");window.kabanMusic?.start()}
+function start(){score=0;lives=3;state="playing";player=target=.5;velocity=0;fruits=[];missed=[];caught=[];particles=[];ripples=[];catchPulse=0;streak=0;relief=0;lastLanding=null;nextFruit=.48;elapsed=0;flash=feedbackT=0;clearInput();$("feedback").textContent="";$("overlay").hidden=true;hud();tone("catch");window.kabanMusic?.start()}
 function pause(){if(state==="playing"){state="paused";clearInput();window.kabanMusic?.pause();show("Пауза","Зверёк немного отдыхает.","Продолжить");hud()}else if(state==="paused"){state="playing";$("overlay").hidden=true;hud();window.kabanMusic?.start()}}
-function end(){state="over";clearInput();fruits=[];newBest();window.kabanMusic?.pause();hud();show(score===0?"Давай ещё!":"Урожай собран!","Мандаринов: "+score+". Рекорд: "+best+".","Играть ещё")}
+function end(){state="over";clearInput();fruits=[];caught=[];newBest();window.kabanMusic?.pause();hud();show(score===0?"Давай ещё!":"Урожай собран!","Мандаринов: "+score+". Рекорд: "+best+".","Играть ещё")}
 $("start").addEventListener("click",()=>state==="paused"?pause():start());$("pause").addEventListener("click",pause);$("reset").addEventListener("click",start);
 $("sound").addEventListener("click",()=>{sound=!sound;try{localStorage.setItem("mandarin-catch-sound",sound?"1":"0")}catch{}updateSound();if(sound)tone("catch")});
 function buttonInput(id,dir){const b=$(id),key="button"+dir;b.addEventListener("pointerdown",e=>{e.preventDefault();if(state!=="playing")return;b.setPointerCapture?.(e.pointerId);inputs.add(key);b.classList.add("active")});const release=()=>{inputs.delete(key);b.classList.remove("active");target=player};b.addEventListener("pointerup",release);b.addEventListener("pointercancel",release);b.addEventListener("lostpointercapture",release);b.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();inputs.add(key);b.classList.add("active")}});b.addEventListener("keyup",release)}
@@ -36,7 +36,55 @@ window.addEventListener("blur",()=>{if(state==="playing")pause()});document.addE
 // Fruit must be caught at the actual visible opening, not at the character's feet.
 const basketY=.776;
 function catchRadius(){return narrow.matches?.115:.068}
-function spawn(){let x=.11+Math.random()*.78;let duration=Math.max(1.6,3.55-score*.036);fruits.push({x,age:0,duration,phase:Math.random()*6.28,rot:Math.random()*4-2});nextFruit=Math.max(.56,1.48-score*.015)*(.9+Math.random()*.2)}
+const lerp=(a,b,t)=>a+(b-a)*t,random=(a,b)=>lerp(a,b,Math.random());
+const KEY_SPEED=.93, reactionMargin=.23;
+function difficulty(){return clamp(.07+score*.0105+elapsed*.0036+Math.min(streak,18)*.004-relief,.035,1)}
+function updateLevel(){
+ const label="Уровень "+(1+Math.floor(difficulty()*8));
+ if($("speed").textContent!==label)$("speed").textContent=label;
+}
+// Each fruit has a reserved arrival time and X. Constrain consecutive landings
+// to a distance the keyboard-controlled basket can cover, with reaction time left.
+function spawn(){
+ const d=difficulty(),gap=lerp(1.12,.51,d)*random(.87,1.13);
+ const flight=lerp(3.05,1.98,d)*random(.94,1.06);
+ const landingGap=lerp(.92,.43,d);
+ const at=Math.max(elapsed+flight,lastLanding?lastLanding.at+landingGap:0);
+ let lo=.12,hi=.88;
+ if(lastLanding&&lastLanding.at>elapsed){
+  const travel=KEY_SPEED*Math.max(0,at-lastLanding.at-reactionMargin);
+  lo=Math.max(lo,lastLanding.x-travel);hi=Math.min(hi,lastLanding.x+travel);
+ }
+ const choice=Math.random();
+ let desired=random(.12,.88);
+ if(lastLanding&&choice<.25) desired=lastLanding.x+(lastLanding.x<.5?1:-1)*random(.22,.70);
+ else if(lastLanding&&choice<.43) desired=lastLanding.x+random(-.19,.19);
+ let x=clamp(desired,lo,hi);
+ // Avoid repeatedly clamping precisely onto the same edge.
+ if(desired!==x&&hi-lo>.08)x=clamp(x+(desired<lo?1:-1)*random(.015,.065),lo,hi);
+ let fromX=x,fromY=-.09,sway=0,frequency=1;
+ const pattern=Math.random();
+ if(pattern<.34){fromX=clamp(x+random(-.045,.045),.10,.90)}
+ else if(pattern<.69){
+  const side=Math.random()<.5?-1:1;
+  fromX=clamp(x+side*random(.16,.34),.07,.93);
+  fromY=random(-.07,.04);sway=random(-.025,.025);
+ }else{
+  fromX=clamp(x+random(-.20,.20),.07,.93);
+  sway=random(.035,.072)*(Math.random()<.5?-1:1);frequency=random(.8,1.35);
+ }
+ // The final fifth is vertical: the player can read the landing point in time.
+ fruits.push({x,fromX,fromY,sway,frequency,curve:random(.04,.23),born:elapsed,at,age:0,duration:at-elapsed,phase:Math.random()*Math.PI*2,rot:random(-3.4,3.4)});
+ lastLanding={x,at};nextFruit=gap;
+ updateLevel();
+}
+function fruitPosition(f,p){
+ p=clamp(p,0,1);
+ const travel=Math.min(1,p/.80),ease=travel*travel*(3-2*travel);
+ const x=lerp(f.fromX,f.x,ease)+f.sway*Math.sin(Math.PI*travel)*Math.sin(travel*Math.PI*2*f.frequency);
+ const y=lerp(f.fromY,basketY,(1-f.curve)*p+f.curve*p*p);
+ return{x:clamp(x,.06,.94),y};
+}
 function burst(x,y,ok){
  if(reduced)return;
  ripples.push({x,y,t:0,ok});
@@ -46,17 +94,24 @@ function burst(x,y,ok){
   particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-.035,t:0,life:.38+Math.random()*.42,r:1.4+Math.random()*3.5,rot:Math.random()*6.28,spin:(Math.random()-.5)*9,color:palette[i%palette.length],star:ok&&i%4===0});
  }
 }
-function step(dt){if(state!=="playing")return;elapsed+=dt;flash=Math.max(0,flash-dt);catchPulse=Math.max(0,catchPulse-dt);if(feedbackT>0){feedbackT-=dt;if(feedbackT<=0)$("feedback").textContent=""}
+function step(dt){if(state!=="playing")return;elapsed+=dt;relief=Math.max(0,relief-dt*.003);flash=Math.max(0,flash-dt);catchPulse=Math.max(0,catchPulse-dt);if(feedbackT>0){feedbackT-=dt;if(feedbackT<=0)$("feedback").textContent=""}
 let dir=(rightKeys.some(k=>inputs.has(k))||inputs.has("button1")?1:0)-(leftKeys.some(k=>inputs.has(k))||inputs.has("button-1")?1:0);
-if(dir){player=clamp(player+dir*dt*.93,.10,.90);target=player;velocity=dir}
+if(dir){player=clamp(player+dir*dt*KEY_SPEED,.10,.90);target=player;velocity=dir}
 else{const dx=target-player;const movement=clamp(dx,-dt*1.35,dt*1.35);player=clamp(player+movement,.1,.9);velocity=dt>0?movement/dt:0;if(Math.abs(dx)<.002)player=target}
 nextFruit-=dt;if(nextFruit<=0)spawn();const keep=[];
-for(const f of fruits){f.age+=dt;if(f.age<f.duration){keep.push(f);continue}
-if(Math.abs(f.x-player)<=catchRadius()){score++;newBest();tone("catch");catchPulse=.34;burst(f.x,basketY,true);$("feedback").textContent="Отлично! +1"}
-else{lives--;flash=.3;tone("miss");missed.push({x:f.x,y:basketY,vy:.40,rot:f.phase+f.rot,t:0});$("feedback").textContent="Мандарин упал"}
+for(const f of fruits){f.age=Math.max(0,elapsed-f.born);if(elapsed<f.at){keep.push(f);continue}
+const landing=fruitPosition(f,1);
+if(Math.abs(landing.x-player)<=catchRadius()){
+ score++;streak++;relief=Math.max(0,relief-.012);newBest();tone("catch");catchPulse=.25;
+ // One short animation per real catch, then the sprite is removed completely.
+ caught.push({dx:landing.x-player,rot:f.phase+f.rot,t:0});
+ burst(landing.x,basketY,true);$("feedback").textContent="Отлично! +1"
+}else{
+ lives--;streak=0;relief=Math.min(.65,relief+.25);flash=.3;tone("miss");missed.push({x:landing.x,y:basketY,vy:.40,rot:f.phase+f.rot,t:0});$("feedback").textContent="Мандарин упал"
+}
 feedbackT=.75;hud();if(lives===0){end();break}
 }
-if(state==="playing")fruits=keep;missed=missed.filter(m=>{m.t+=dt;m.y+=m.vy*dt;m.vy+=dt*1.1;if(m.y>=.96){burst(m.x,.96,false);return false}return true});particles=particles.filter(p=>{p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.27*dt;return p.t<p.life});ripples=ripples.filter(r=>(r.t+=dt)<.42);
+if(state==="playing")fruits=keep;caught=caught.filter(c=>(c.t+=dt)<.28);missed=missed.filter(m=>{m.t+=dt;m.y+=m.vy*dt;m.vy+=dt*1.1;if(m.y>=.96){burst(m.x,.96,false);return false}return true});particles=particles.filter(p=>{p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.27*dt;return p.t<p.life});ripples=ripples.filter(r=>(r.t+=dt)<.42);
 }
 function cover(img){const sw=img.naturalWidth,sh=img.naturalHeight,scale=Math.max(W/sw,H/sh),dw=sw*scale,dh=sh*scale;ctx.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh)}
 function oval(x,y,rx,ry,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}
@@ -70,15 +125,22 @@ oval(x,bottom-5,H*(.115+.007*pulse),H*.017,"#203b5770");
 if(sprite.complete&&sprite.naturalWidth){const sw=sprite.naturalWidth,sh=sprite.naturalHeight,w=h*sw/sh;// Scale around the basket opening so its position remains aligned with collision coordinates.
  const anchorY=basketY*H,sy=1-.012*pulse;
  ctx.save();ctx.translate(x,anchorY);ctx.scale(1+.012*pulse,sy);ctx.drawImage(sprite,-w/2,bottom-h-anchorY+bob,w,h);ctx.restore()}else fallbackCharacter(x,bottom,h);
-// The open basket and incoming mandarins are foreground layers.
-// Show the collected fruit tucked inside the basket, clipped at its front rim.
-if(score>0){
- const cy=basketY*H,basketWidth=h*.25,r=h*.049,count=Math.min(3,score),spacing=h*.057;
- ctx.save();ctx.beginPath();ctx.rect(x-basketWidth/2,cy-r*2.5,basketWidth, r*2.5+h*.012);ctx.clip();
- for(let i=0;i<count;i++)fruit(x+(i-(count-1)/2)*spacing,cy-r*.32,r,(i-1)*.32);
- ctx.restore();
+// Render the caught fruit on top of the character, sinking under the front rim.
+// It follows the basket for a fraction of a second and never accumulates.
+for(const c of caught){
+ const p=clamp(c.t/.28,0,1),sink=1-(1-p)**2,cy=basketY*H;
+ const r=Math.max(15,H*.034)*lerp(1,.42,sink);
+ const cx=x+c.dx*W*(1-sink);
+ ctx.save();ctx.globalAlpha=Math.max(0,1-p*p);
+ // Only the portion above the rim is visible as the fruit sinks into the basket.
+ ctx.beginPath();ctx.rect(0,0,W,cy+h*.014);ctx.clip();
+ fruit(cx,cy+sink*h*.055,r,c.rot+(reduced?0:sink*.6));ctx.restore();
 }
-for(const f of fruits){const p=Math.min(1,f.age/f.duration),y=(-.09+(basketY+.09)*p)*H;fruit(f.x*W,y,Math.max(15,H*.034),f.phase+p*f.rot+(!reduced?.13*Math.sin(p*7+f.phase)*Math.sin(p*Math.PI):0),true)}
+// The same path function is used for the animation and the landing hit test.
+for(const f of fruits){
+ const p=clamp(f.age/f.duration,0,1),pos=fruitPosition(f,p);
+ fruit(pos.x*W,pos.y*H,Math.max(15,H*.034),f.phase+p*f.rot+(!reduced?.13*Math.sin(p*7+f.phase)*Math.sin(p*Math.PI):0),true);
+}
 for(const m of missed){ctx.globalAlpha=Math.max(.4,1-m.t*.6);fruit(m.x*W,m.y*H,Math.max(15,H*.034),m.rot+m.t*3,true);ctx.globalAlpha=1}
 // All gameplay feedback is drawn above the scenery and fruit.
 for(const r of ripples){
@@ -93,5 +155,9 @@ for(const p of particles){
 }
 if(flash>0){ctx.fillStyle="rgba(255,111,66,"+flash*.25+")";ctx.fillRect(0,0,W,H)}
 }
-function frame(t){let dt=lastTime?Math.min(.045,(t-lastTime)/1000):0;lastTime=t;step(dt);draw(t);requestAnimationFrame(frame)}
+function frame(t){
+ const dt=lastTime?Math.min(.12,(t-lastTime)/1000):0;lastTime=t;
+ const n=Math.max(1,Math.ceil(dt/.024));for(let i=0;i<n;i++)step(dt/n);
+ draw(t);requestAnimationFrame(frame);
+}
 updateSound();hud();requestAnimationFrame(frame);
